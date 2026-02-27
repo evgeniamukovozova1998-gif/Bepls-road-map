@@ -1,0 +1,1481 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Капсула — Роудмэп</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#f2f4f8; --surface:#fff; --surface2:#f8f9fc;
+  --border:#e3e7f0; --border2:#cdd3e3;
+  --text:#1a1d2e; --muted:#8b93a8;
+  --lw:320px; --hh:64px; --rh:36px;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;padding:32px 28px 60px;}
+header{margin-bottom:18px;}
+header h1{font-family:'Unbounded',sans-serif;font-size:20px;font-weight:700;margin-bottom:4px;}
+header p{color:var(--muted);font-size:11px;}
+
+.legend{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;}
+.legend-item{display:flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:3px 10px;font-size:11px;font-weight:500;}
+.ldot{width:9px;height:9px;border-radius:50%;flex-shrink:0;}
+
+/* toolbar */
+.toolbar{display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap;}
+.zoom-bar{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:7px 14px;box-shadow:0 1px 4px rgba(0,0,0,0.05);}
+.zoom-lbl{font-family:'Unbounded',sans-serif;font-size:8px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:var(--muted);}
+.zbtn{width:24px;height:24px;border-radius:6px;border:1px solid var(--border2);background:var(--surface2);color:var(--text);font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .15s;}
+.zbtn:hover{background:var(--border);}
+#zslider{-webkit-appearance:none;appearance:none;width:160px;height:5px;border-radius:3px;outline:none;background:linear-gradient(to right,#8a97b8 0%,#8a97b8 var(--pct,33%),#dde2f0 var(--pct,33%),#dde2f0 100%);cursor:pointer;}
+#zslider::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid #8a97b8;box-shadow:0 1px 4px rgba(0,0,0,0.15);cursor:grab;}
+#zslider::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid #8a97b8;cursor:grab;}
+.zval{font-size:11px;font-weight:600;color:var(--muted);min-width:36px;text-align:right;}
+
+/* view toggle */
+.view-toggle{display:flex;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,0.05);}
+.vtab{padding:7px 14px;font-size:11px;font-weight:500;cursor:pointer;border:none;background:transparent;color:var(--muted);transition:background .15s,color .15s;white-space:nowrap;font-family:'Inter',sans-serif;}
+.vtab.active{background:#1a1d2e;color:#fff;}
+.vtab:first-child{border-radius:9px 0 0 9px;}
+.vtab:last-child{border-radius:0 9px 9px 0;}
+
+/* gantt wrap */
+.gantt-wrap{border:1px solid var(--border2);border-radius:14px;box-shadow:0 2px 20px rgba(0,0,0,0.07);background:var(--surface);overflow:hidden;display:flex;flex-direction:column;max-height:80vh;}
+
+/* header row */
+.head-row{display:flex;flex-shrink:0;border-bottom:2px solid var(--border2);}
+.head-left{width:var(--lw);flex-shrink:0;background:var(--surface2);display:flex;align-items:center;padding:0 20px;height:var(--hh);border-right:1px solid var(--border2);box-shadow:4px 0 8px rgba(0,0,0,0.06);z-index:2;}
+.head-left span{font-family:'Unbounded',sans-serif;font-size:8px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:var(--muted);}
+.head-right{flex:1;overflow:hidden;background:var(--surface2);position:relative;height:var(--hh);}
+.head-inner{position:absolute;top:0;left:0;height:100%;}
+
+/* body */
+.body-row{display:flex;flex:1;overflow:hidden;min-height:0;}
+.body-left{width:var(--lw);flex-shrink:0;overflow:hidden;border-right:1px solid var(--border2);box-shadow:4px 0 8px rgba(0,0,0,0.06);z-index:2;}
+.body-right{flex:1;overflow:scroll;scrollbar-width:none;}
+.body-right::-webkit-scrollbar{display:none;}
+#bri{position:relative;}
+
+/* custom scrollbars */
+.cscroll-h{
+  height:14px; background:#eef0f7;
+  border-top:1px solid var(--border);
+  position:relative; flex-shrink:0;
+  margin-left:var(--lw);
+  border-radius:0 0 13px 0;
+  cursor:pointer;
+}
+.cscroll-h-thumb{
+  position:absolute; top:2px; height:10px;
+  background:#b0bbd4; border-radius:5px;
+  cursor:grab; transition:background .15s;
+  min-width:30px;
+}
+.cscroll-h-thumb:hover,.cscroll-h-thumb.drag{background:#8a97b8;}
+.cscroll-h-thumb.drag{cursor:grabbing;}
+
+.cscroll-v{
+  position:absolute; right:0; width:14px;
+  background:#eef0f7;
+  border-left:1px solid var(--border);
+  cursor:pointer;
+  border-radius:0 14px 14px 0;
+}
+.cscroll-v-thumb{
+  position:absolute; left:2px; width:10px;
+  background:#b0bbd4; border-radius:5px;
+  cursor:grab; transition:background .15s;
+  min-height:30px;
+}
+.cscroll-v-thumb:hover,.cscroll-v-thumb.drag{background:#8a97b8;}
+.cscroll-v-thumb.drag{cursor:grabbing;}
+
+/* Two-row header: month + week */
+/* month label row (top half) */
+.mh-mo-lbl{font-family:'Unbounded',sans-serif;font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);}
+.mh-mo-yr{font-size:9px;font-weight:500;color:var(--text);opacity:.7;}
+/* week label row (bottom half) — styled dynamically in applyZoom */
+.mh-week{}
+/* thicker separator at month boundary */
+.msep-mo{background:var(--border2)!important;width:2px!important;}
+
+/* left rows */
+.lghdr{height:var(--rh);display:flex;align-items:center;padding:0 16px;gap:8px;cursor:pointer;user-select:none;border-bottom:1px solid var(--border);font-family:'Unbounded',sans-serif;font-size:9px;font-weight:700;letter-spacing:.3px;transition:filter .15s;}
+.lghdr:hover{filter:brightness(.96);}
+.gstripe{width:3px;height:14px;border-radius:2px;flex-shrink:0;}
+.gcnt{margin-left:auto;background:rgba(0,0,0,.08);border-radius:10px;padding:1px 7px;font-size:9px;font-weight:500;font-family:'Inter',sans-serif;opacity:.7;}
+.chev{font-size:9px;opacity:.6;transition:transform .2s;}
+.ltrow{height:var(--rh);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 16px 0 28px;font-size:11.5px;color:#3a4060;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--surface);transition:background .1s;}
+.ltrow:hover{background:#f4f6ff;color:var(--text);}
+
+/* right rows */
+.rghdr{height:var(--rh);border-bottom:1px solid var(--border);position:relative;flex-shrink:0;}
+.rtrow{height:var(--rh);border-bottom:1px solid var(--border);position:relative;flex-shrink:0;}
+
+/* grid */
+.msep{position:absolute;top:0;bottom:0;width:2px;background:var(--border2);pointer-events:none;z-index:1;}
+.mbg{position:absolute;top:0;bottom:0;background:rgba(0,0,0,.018);pointer-events:none;}
+.tline{position:absolute;top:0;bottom:0;width:2px;background:#e53e3e;z-index:9;pointer-events:none;}
+.tlbl{position:absolute;font-size:7px;font-family:'Unbounded',sans-serif;font-weight:700;color:#e53e3e;white-space:nowrap;top:-17px;left:50%;transform:translateX(-50%);}
+
+/* bars */
+.tbar{position:absolute;top:50%;transform:translateY(-50%);height:18px;border-radius:4px;display:flex;align-items:center;padding:0 7px;font-size:9.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;z-index:2;transition:filter .15s,transform .15s,box-shadow .15s;min-width:6px;}
+.tbar:hover{filter:brightness(.88);transform:translateY(-50%) scaleY(1.12);box-shadow:0 3px 10px rgba(0,0,0,0.15);z-index:10;}
+.tbar.ev{height:22px;font-weight:700;font-size:9px;}
+
+/* timeline mode: phase labels */
+.phase-label{height:var(--rh);display:flex;align-items:center;padding:0 16px;font-family:'Unbounded',sans-serif;font-size:9px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;border-bottom:2px solid var(--border2);color:var(--muted);background:var(--surface2);}
+
+.tooltip{position:fixed;background:#fff;border:1px solid var(--border2);border-radius:10px;padding:9px 13px;font-size:11px;pointer-events:none;z-index:1000;display:none;max-width:300px;box-shadow:0 6px 20px rgba(0,0,0,0.11);}
+.tooltip strong{display:block;font-weight:600;font-size:12px;margin-bottom:4px;}
+.tooltip .tm{color:var(--muted);font-size:10px;line-height:1.7;}
+
+.crows{display:none;}
+
+/* STATUS MENU */
+.smenu{
+  position:fixed; z-index:2000;
+  background:#fff; border:1px solid var(--border2);
+  border-radius:12px; padding:5px;
+  box-shadow:0 8px 32px rgba(0,0,0,0.14);
+  min-width:170px;
+  display:none; flex-direction:column; gap:2px;
+  animation:smenuIn .12s ease;
+}
+.smenu.open{display:flex;}
+@keyframes smenuIn{from{opacity:0;transform:scale(.95) translateY(-4px)}to{opacity:1;transform:scale(1) translateY(0)}}
+.smenu-title{
+  font-family:'Unbounded',sans-serif; font-size:7px; font-weight:700;
+  letter-spacing:1px; text-transform:uppercase; color:var(--muted);
+  padding:4px 8px 6px; border-bottom:1px solid var(--border); margin-bottom:3px;
+}
+.smenu-item{
+  display:flex; align-items:center; gap:8px;
+  padding:6px 10px; border-radius:7px; cursor:pointer;
+  font-size:11px; font-weight:500; color:var(--text);
+  transition:background .12s;
+}
+.smenu-item:hover{background:var(--bg);}
+.smenu-item.active{background:var(--bg); font-weight:700;}
+.smenu-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+
+/* STATUS VISUAL on bars */
+.tbar[data-status="Выполнена"]  { opacity:1;   }
+.tbar[data-status="В работе"]   { opacity:0.92; }
+.tbar[data-status="Не начата"]  { opacity:0.72; filter:saturate(0.7); }
+.tbar[data-status="Заморожена"] { opacity:0.45; filter:saturate(0.2) brightness(1.1); }
+.tbar[data-status="Отменена"]   { opacity:0.28; filter:saturate(0) brightness(1.2); text-decoration:line-through; }
+
+/* Status indicator dot on bar (bottom-left corner) */
+.tbar .sbar-dot{
+  position:absolute; bottom:2px; left:4px;
+  width:5px; height:5px; border-radius:50%;
+  flex-shrink:0; pointer-events:none;
+}
+
+/* UPLOAD BAR */
+.upload-bar{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap;}
+.upload-drop{
+  display:flex;align-items:center;gap:8px;
+  padding:8px 16px;
+  background:var(--surface);border:1.5px dashed var(--border2);
+  border-radius:10px;cursor:pointer;
+  font-size:11px;font-weight:500;color:var(--muted);
+  transition:border-color .2s,background .2s,color .2s;
+  box-shadow:0 1px 4px rgba(0,0,0,.04);
+}
+.upload-drop:hover,.upload-drop.dragover{
+  border-color:var(--accent,#5b6ebd);background:#eef1fb;color:#5b6ebd;
+}
+.upload-drop svg{flex-shrink:0;color:inherit;}
+.upload-info{
+  font-size:11px;color:var(--muted);
+  display:flex;align-items:center;gap:6px;
+}
+.upload-ok{color:#2d7a3a;font-weight:600;}
+.upload-err{color:#c0392b;font-weight:600;}
+.upload-badge{
+  display:inline-flex;align-items:center;gap:4px;
+  background:#e8f5e9;color:#2d7a3a;border-radius:12px;
+  padding:2px 9px;font-size:10px;font-weight:600;
+}
+.upload-badge.err{background:#fdecea;color:#c0392b;}
+
+/* FILTER PANEL */
+.filter-panel{
+  display:none; flex-wrap:wrap; gap:6px;
+  padding:10px 14px;
+  background:var(--surface); border:1px solid var(--border);
+  border-radius:10px; margin-bottom:12px;
+  box-shadow:0 1px 4px rgba(0,0,0,.05);
+  align-items:center;
+}
+.filter-panel.open{display:flex;}
+.filter-lbl{font-family:'Unbounded',sans-serif;font-size:8px;font-weight:600;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-right:4px;white-space:nowrap;}
+.fchip{
+  display:flex;align-items:center;gap:5px;
+  padding:4px 10px; border-radius:20px;
+  border:2px solid transparent;
+  cursor:pointer; font-size:11px; font-weight:500;
+  transition:opacity .15s, transform .1s, box-shadow .15s;
+  user-select:none;
+}
+.fchip:hover{transform:translateY(-1px);box-shadow:0 2px 6px rgba(0,0,0,.12);}
+.fchip.off{opacity:.35;filter:grayscale(.6);}
+.fchip-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+.filter-actions{display:flex;gap:6px;margin-left:auto;}
+.faction-btn{padding:4px 10px;border-radius:6px;border:1px solid var(--border2);background:var(--surface2);font-size:10px;font-weight:500;cursor:pointer;color:var(--text);transition:background .15s;white-space:nowrap;}
+.faction-btn:hover{background:var(--border);}
+.filter-count{font-size:10px;color:var(--muted);white-space:nowrap;margin-left:4px;}
+
+/* ═══════════════════════════════════════════════════════
+   RESPONSIVE BREAKPOINTS
+═══════════════════════════════════════════════════════ */
+
+/* ── Large screens ≥1440px ─────────────────────────── */
+@media (min-width:1440px) {
+  :root { --lw:360px; --hh:72px; --rh:40px; }
+  body { padding:36px 40px 60px; }
+  header h1 { font-size:24px; }
+  .gantt-wrap { max-height:82vh; }
+  .ltrow { font-size:12.5px; }
+  .tbar  { height:20px; font-size:10px; }
+  .tbar.ev { height:24px; }
+  #zslider { width:200px; }
+  .mhcol .my { font-size:11px; }
+}
+
+/* ── Tablet 601–1023px ──────────────────────────────── */
+@media (max-width:1023px) and (min-width:601px) {
+  :root { --lw:220px; --hh:58px; --rh:34px; }
+  body { padding:20px 16px 48px; }
+  header h1 { font-size:17px; }
+  .gantt-wrap { max-height:75vh; border-radius:10px; }
+  .head-left { padding:0 12px; }
+  .ltrow { font-size:10.5px; padding:0 12px 0 20px; }
+  .lghdr { padding:0 12px; font-size:8.5px; gap:6px; }
+  .tbar  { height:16px; font-size:9px; }
+  .tbar.ev { height:20px; }
+  #zslider { width:120px; }
+  .zoom-lbl { display:none; }
+  .vtab { padding:6px 10px; font-size:10px; }
+  .fchip { padding:3px 8px; font-size:10px; }
+  .legend-item { font-size:10px; padding:3px 8px; }
+  .filter-lbl { display:none; }
+  .cscroll-h { height:12px; }
+  .cscroll-h-thumb { height:8px; top:2px; }
+  .cscroll-v { width:12px; }
+  .cscroll-v-thumb { width:8px; }
+  .mhcol .ml { font-size:7px; }
+  .mhcol .my { font-size:9px; }
+}
+
+/* ── Mobile ≤600px ─────────────────────────────────── */
+@media (max-width:600px) {
+  :root { --lw:140px; --hh:52px; --rh:32px; }
+  body { padding:12px 8px 40px; }
+  header { margin-bottom:12px; }
+  header h1 { font-size:14px; }
+  header p  { font-size:10px; }
+  .gantt-wrap { max-height:70vh; border-radius:8px; }
+
+  /* legend — 2-column grid on mobile */
+  .legend { gap:4px; margin-bottom:8px; }
+  .legend-item { font-size:9.5px; padding:2px 7px; gap:4px; }
+  .ldot { width:7px; height:7px; }
+
+  /* toolbar stacks vertically */
+  .toolbar { flex-direction:column; align-items:stretch; gap:8px; margin-bottom:8px; }
+  .zoom-bar { justify-content:center; padding:6px 10px; }
+  .zoom-lbl { display:none; }
+  #zslider { width:100px; }
+  .zval { min-width:28px; }
+  .zbtn { width:28px; height:28px; font-size:16px; }
+  .view-toggle { width:100%; justify-content:stretch; }
+  .vtab { flex:1; padding:7px 4px; font-size:10px; text-align:center; }
+
+  /* filter panel */
+  .filter-panel { padding:8px 10px; gap:4px; }
+  .filter-lbl { display:none; }
+  .fchip { padding:3px 7px; font-size:9.5px; }
+  .fchip-dot { width:6px; height:6px; }
+  .filter-actions { margin-left:0; width:100%; }
+  .faction-btn { font-size:9.5px; padding:3px 8px; }
+
+  /* gantt structure */
+  .head-left { padding:0 8px; }
+  .head-left span { font-size:7px; letter-spacing:.5px; }
+  .mhcol .ml { font-size:6.5px; letter-spacing:.3px; }
+  .mhcol .my { font-size:8.5px; }
+  .ltrow { font-size:10px; padding:0 8px 0 14px; }
+  .lghdr { padding:0 8px; font-size:8px; gap:5px; }
+  .gcnt  { display:none; }
+  .tbar  { height:14px; font-size:8.5px; padding:0 4px; }
+  .tbar.ev { height:18px; }
+
+  /* scrollbars — native touch-friendly, hide custom */
+  .cscroll-h { height:10px; }
+  .cscroll-h-thumb { height:6px; top:2px; }
+  .cscroll-v { width:10px; }
+  .cscroll-v-thumb { width:6px; }
+
+  /* tooltip — full width at bottom on mobile */
+  .tooltip { max-width:90vw; font-size:10px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Капсула — Роудмэп</h1>
+  <p>Август 2025 — Июль 2026</p>
+</header>
+<div class="legend" id="legend"></div>
+
+<div class="upload-bar" id="upload-bar">
+  <div class="upload-drop" id="upload-drop">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+    <span id="upload-label">Загрузить .xlsx</span>
+    <input type="file" id="xlsx-input" accept=".xlsx,.xls" style="display:none">
+  </div>
+  <div class="upload-info" id="upload-info"></div>
+</div>
+<div class="toolbar">
+  <div class="zoom-bar">
+    <span class="zoom-lbl">Масштаб</span>
+    <button class="zbtn" id="zout">−</button>
+    <input type="range" id="zslider" min="20" max="120" value="56" step="5">
+    <button class="zbtn" id="zin">+</button>
+    <span class="zval" id="zval">100%</span>
+  </div>
+  <div class="view-toggle">
+    <button class="vtab active" id="tab-theme">По тематике</button>
+    <button class="vtab" id="tab-time">По хронологии</button>
+    <button class="vtab" id="tab-filter">Фильтр</button>
+  </div>
+</div>
+
+<div class="filter-panel" id="filter-panel">
+  <span class="filter-lbl">Тематики</span>
+  <div id="fchips"></div>
+  <div class="filter-actions">
+    <button class="faction-btn" id="fall">Все</button>
+    <button class="faction-btn" id="fnone">Сбросить</button>
+    <span class="filter-count" id="fcount"></span>
+  </div>
+</div>
+<div class="gantt-wrap">
+  <div class="head-row">
+    <div class="head-left"><span>Задача</span></div>
+    <div class="head-right"><div class="head-inner" id="head-inner"></div></div>
+  </div>
+  <div class="body-row">
+    <div class="body-left" id="bleft"></div>
+    <div class="body-right" id="bright">
+      <div id="bri"></div>
+    </div>
+  </div>
+  <!-- custom horizontal scrollbar -->
+  <div class="cscroll-h" id="cscroll-h">
+    <div class="cscroll-h-thumb" id="cscroll-h-thumb"></div>
+  </div>
+</div>
+<!-- custom vertical scrollbar (outside gantt-wrap, right side) -->
+<div class="cscroll-v" id="cscroll-v">
+  <div class="cscroll-v-thumb" id="cscroll-v-thumb"></div>
+</div>
+<div class="smenu" id="smenu">
+  <div class="smenu-title">Статус задачи</div>
+</div>
+<div class="tooltip" id="tt"></div>
+
+<script>
+// ── DATA ─────────────────────────────────────────────────────────────────────
+const CAT = {
+  '#F9CB9C':'Маркетинг и операции',
+  '#B6D7A8':'Производство',
+  '#9FC5E8':'Юридика и аналитика',
+  '#D9D2E9':'Контент и маркетинг',
+  '#FCE5CD':'Диджитал',
+  '#CFE2F3':'Юридика',
+  '#D9EAD3':'Коллаборации',
+  '#A4C2F4':'PR и инфлюенсеры',
+  '#FF0000':'Ключевые события',
+};
+const TXT = {
+  '#F9CB9C':'#7a4500','#B6D7A8':'#2d5a1f','#9FC5E8':'#1a4a7a',
+  '#D9D2E9':'#4a3570','#FCE5CD':'#7a4a00','#CFE2F3':'#1a4a7a',
+  '#D9EAD3':'#2d5a1f','#A4C2F4':'#1a3a7a','#FF0000':'#ffffff',
+};
+const GO = ['#B6D7A8','#F9CB9C','#FCE5CD','#CFE2F3','#9FC5E8','#D9D2E9','#D9EAD3','#A4C2F4','#FF0000'];
+const TASKS = [
+  {t:"Придумать название и лого",                                       s:"2025-08-01",e:"2025-08-31",c:"#F9CB9C"},
+  {t:"Купить домен + застолбить аккаунты",                              s:"2025-08-01",e:"2025-08-31",c:"#F9CB9C"},
+  {t:"Найти подрядчиков для сайта",                                     s:"2025-08-01",e:"2025-08-31",c:"#F9CB9C"},
+  {t:"Найти дизайнера для айдентики и брендбука",                       s:"2025-08-01",e:"2025-08-31",c:"#F9CB9C"},
+  {t:"Разработать дизайн кейса",                                        s:"2025-09-01",e:"2025-09-30",c:"#B6D7A8"},
+  {t:"Заказать термосы",                                                s:"2025-09-01",e:"2025-09-30",c:"#B6D7A8"},
+  {t:"Найти подрядчика для упаковки",                                   s:"2025-09-01",e:"2025-09-30",c:"#B6D7A8"},
+  {t:"Разработать айдентику",                                           s:"2025-09-01",e:"2025-09-30",c:"#F9CB9C"},
+  {t:"Подать на патент и товарный знак",                                s:"2025-09-01",e:"2025-09-30",c:"#CFE2F3"},
+  {t:"Финализировать маркетинговую стратегию",                          s:"2025-09-01",e:"2025-09-30",c:"#D9D2E9"},
+  {t:"Разработать дизайн сайта",                                        s:"2025-09-01",e:"2025-09-30",c:"#FCE5CD"},
+  {t:"Пошить образцы кейсов",                                           s:"2025-09-01",e:"2025-09-30",c:"#B6D7A8"},
+  {t:"Разработать обвесы 100 шт.",                                      s:"2025-09-01",e:"2025-09-30",c:"#B6D7A8"},
+  {t:"Разработать упаковку",                                            s:"2025-09-01",e:"2025-09-30",c:"#B6D7A8"},
+  {t:"Сделать план по коллаборациям (апр–сент 2026)",                   s:"2025-09-01",e:"2025-10-31",c:"#D9D2E9"},
+  {t:"Получить сертификат соответствия",                                s:"2025-10-01",e:"2025-10-31",c:"#9FC5E8"},
+  {t:"Сделать дизайн обвесов 120 шт. (в т.ч. коллаб. 24 шт.)",        s:"2025-10-01",e:"2025-11-30",c:"#B6D7A8"},
+  {t:"Сверстать сайт",                                                  s:"2025-10-01",e:"2025-11-30",c:"#FCE5CD"},
+  {t:"Произвести первую партию КАПСУЛ 120 шт.",                         s:"2025-11-01",e:"2025-11-30",c:"#B6D7A8"},
+  {t:"Первая партия обвесов",                                           s:"2025-11-01",e:"2025-11-30",c:"#B6D7A8"},
+  {t:"Первая партия упаковки",                                          s:"2025-11-01",e:"2025-11-30",c:"#B6D7A8"},
+  {t:"Произвести 2-ю партию КАПСУЛ",                                    s:"2025-11-01",e:"2025-12-31",c:"#B6D7A8"},
+  {t:"Произвести 2-ю партию ОБВЕСОВ",                                   s:"2025-11-01",e:"2025-12-31",c:"#B6D7A8"},
+  {t:"Снять осенний контент",                                           s:"2025-11-01",e:"2025-12-31",c:"#D9D2E9"},
+  {t:"Снять зимний контент",                                            s:"2025-12-01",e:"2025-12-31",c:"#D9D2E9"},
+  {t:"Сделать дизайн коллаб. капсул 6 шт.",                            s:"2025-12-01",e:"2025-12-31",c:"#B6D7A8"},
+  {t:"Снять летний контент",                                            s:"2026-01-01",e:"2026-01-31",c:"#D9D2E9"},
+  {t:"Оформить ИП/ООО",                                                 s:"2026-01-01",e:"2026-01-31",c:"#9FC5E8"},
+  {t:"Сделать юридику для сайта",                                       s:"2026-01-01",e:"2026-01-31",c:"#9FC5E8"},
+  {t:"Подключить платёжные системы на сайт",                            s:"2026-01-01",e:"2026-01-31",c:"#F9CB9C"},
+  {t:"Производство коллабораций",                                       s:"2026-01-01",e:"2026-02-28",c:"#D9EAD3"},
+  {t:"Нанять операционного",                                            s:"2026-02-01",e:"2026-02-28",c:"#F9CB9C"},
+  {t:"Купить и забрендировать вендинговый аппарат",                     s:"2026-03-01",e:"2026-03-31",c:"#F9CB9C"},
+  {t:"Нанять маркетолога",                                              s:"2026-03-01",e:"2026-03-31",c:"#F9CB9C"},
+  {t:"Нанять и обучить SMM",                                            s:"2026-03-01",e:"2026-03-31",c:"#F9CB9C"},
+  {t:"Нанять и обучить 2-х продавцов",                                  s:"2026-03-01",e:"2026-03-31",c:"#F9CB9C"},
+  {t:"Дизайн офлайн-точки",                                             s:"2026-03-01",e:"2026-04-30",c:"#F9CB9C"},
+  {t:"Актуализировать медиаплан",                                       s:"2026-04-01",e:"2026-04-30",c:"#A4C2F4"},
+  {t:"Сделать рассылки инфлюенсерам",                                   s:"2026-04-01",e:"2026-04-30",c:"#A4C2F4"},
+  {t:"СТАРТ ПРОДАЖ",                                                    s:"2026-04-01",e:"2026-04-30",c:"#FF0000"},
+  {t:"Начало работы вендингов",                                         s:"2026-04-01",e:"2026-04-30",c:"#FF0000"},
+  {t:"Ремонт",                                                          s:"2026-04-01",e:"2026-05-31",c:"#F9CB9C"},
+  {t:"Тестирование каналов лидогенерации",                              s:"2026-04-01",e:"2026-05-31",c:"#9FC5E8"},
+  {t:"Сбор данных",                                                     s:"2026-04-01",e:"2026-05-31",c:"#9FC5E8"},
+  {t:"Адаптация маркетинговой стратегии",                               s:"2026-05-01",e:"2026-05-31",c:"#9FC5E8"},
+  {t:"Открытие офлайн-точки",                                           s:"2026-06-01",e:"2026-07-31",c:"#FF0000"},
+  {t:"Подготовка третьей партии",                                       s:"2026-06-01",e:"2026-06-30",c:"#B6D7A8"},
+];
+
+// ── WEEKLY GRID: Mar–Jul 2026 ───────────────────────────────────────────────
+// Generate ISO weeks (Mon–Sun) starting from first Monday of March 2026
+// ── DYNAMIC WEEKLY GRID ──────────────────────────────────────────────────────
+const RU_MON = ['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'];
+
+// Mutable grid state — rebuilt when tasks change
+let WEEKS = [], NW = 0, MONTH_GROUPS = [], TODAY_FRAC = 0;
+
+function genWeeks(startDate, endDate) {
+  const weeks = [];
+  let d = new Date(startDate);
+  // snap to Monday on or before startDate so we don't miss week 1
+  const dow = d.getDay();
+  if (dow !== 1) d.setDate(d.getDate() - (dow === 0 ? 6 : dow - 1));
+  const end = new Date(endDate);
+  while (d <= end) {
+    const mon = new Date(d);
+    const sun = new Date(d); sun.setDate(sun.getDate() + 6);
+    weeks.push({ mon, sun,
+      monStr: mon.toISOString().slice(0,10),
+      sunStr: sun.toISOString().slice(0,10) });
+    d.setDate(d.getDate() + 7);
+  }
+  return weeks;
+}
+
+function calcMonthGroups(weeks) {
+  const groups = [];
+  weeks.forEach((w, i) => {
+    const mo = w.mon.getMonth(), yr = w.mon.getFullYear();
+    const key = `${yr}-${mo}`;
+    if (!groups.length || groups[groups.length-1].key !== key)
+      groups.push({ key, lbl: RU_MON[mo], yr, startIdx: i, count: 0 });
+    groups[groups.length-1].count++;
+  });
+  return groups;
+}
+
+function frac(ds) {
+  if (!WEEKS.length) return 0;
+  const d = new Date(ds);
+  const gridStart = new Date(WEEKS[0].monStr);
+  const gridEnd   = new Date(WEEKS[NW-1].sunStr); gridEnd.setDate(gridEnd.getDate()+1);
+  if (d <= gridStart) return 0;
+  if (d >= gridEnd)   return 1;
+  return (d - gridStart) / (gridEnd - gridStart);
+}
+
+function computeTaskFracs(tasks) {
+  tasks.forEach(tk => {
+    tk.sf = frac(tk.s);
+    tk.ef = frac(tk.e) + (1 / (NW * 7));
+    tk.sf = Math.max(0, Math.min(1, tk.sf));
+    tk.ef = Math.max(0, Math.min(1, tk.ef));
+    tk.wf = Math.max(0.008, tk.ef - tk.sf);
+  });
+}
+
+// Determine grid range from tasks array — expand to full months + 1 month padding
+function gridRangeFromTasks(tasks) {
+  if (!tasks.length) return { start: '2025-09-01', end: '2026-12-31' };
+  let minD = tasks.reduce((m,t) => t.s < m ? t.s : m, tasks[0].s);
+  let maxD = tasks.reduce((m,t) => t.e > m ? t.e : m, tasks[0].e);
+  // Snap to start of that month, end of that month
+  const s = new Date(minD); s.setDate(1);
+  const e = new Date(maxD); e.setMonth(e.getMonth()+1); e.setDate(0); // last day of maxD month
+  return { start: s.toISOString().slice(0,10), end: e.toISOString().slice(0,10) };
+}
+
+// ── Rebuild entire grid (weeks + header DOM) ─────────────────────────────────
+const headInner = document.getElementById('head-inner');
+headInner.style.position = 'relative';
+headInner.style.height   = 'var(--hh)';
+headInner.style.display  = 'block';
+let tlHead = null;
+
+function rebuildGrid(tasks) {
+  const { start, end } = gridRangeFromTasks(tasks);
+
+  WEEKS        = genWeeks(start, end);
+  NW           = WEEKS.length;
+  MONTH_GROUPS = calcMonthGroups(WEEKS);
+  TODAY_FRAC   = frac(new Date().toISOString().slice(0,10));
+
+  // Recompute task bar positions
+  computeTaskFracs(tasks);
+
+  // Rebuild header DOM
+  headInner.innerHTML = '';
+
+  // Top row: month labels
+  MONTH_GROUPS.forEach(mg => {
+    const el = document.createElement('div');
+    el.className = 'mh-month';
+    el.dataset.startIdx = mg.startIdx;
+    el.dataset.count    = mg.count;
+    el.innerHTML = `<span class="mh-mo-lbl">${mg.lbl}</span><span class="mh-mo-yr">${mg.yr}</span>`;
+    headInner.appendChild(el);
+  });
+
+  // Bottom row: week columns
+  WEEKS.forEach((w, i) => {
+    const el = document.createElement('div');
+    el.className = 'mh-week';
+    el.dataset.idx = i;
+    const dd = w.mon.getDate(), mo = w.mon.getMonth()+1;
+    el.textContent = `${dd < 10 ? '0'+dd : dd}.${mo < 10 ? '0'+mo : mo}`;
+    headInner.appendChild(el);
+  });
+
+  // Today line in header
+  tlHead = document.createElement('div');
+  tlHead.className = 'tline';
+  tlHead.style.cssText = 'position:absolute;top:0;bottom:0;';
+  tlHead.innerHTML = '<span class="tlbl">сегодня</span>';
+  headInner.appendChild(tlHead);
+}
+
+function fmt(ds) { return new Date(ds).toLocaleDateString('ru-RU',{day:'2-digit',month:'long',year:'numeric'}); }
+
+// ── Legend (rebuilt when data changes) ───────────────────────────────────────
+function rebuildLegend() {
+  const legendEl = document.getElementById('legend');
+  legendEl.innerHTML = '';
+  GO.forEach(color => {
+    const el = document.createElement('div'); el.className='legend-item';
+    el.innerHTML=`<div class="ldot" style="background:${color};border:1px solid rgba(0,0,0,.1)"></div>${CAT[color]}`;
+    legendEl.appendChild(el);
+  });
+}
+rebuildLegend();
+
+// ── DOM refs ──────────────────────────────────────────────────────────────────
+const bleft  = document.getElementById('bleft');
+const bright = document.getElementById('bright');
+const bri    = document.getElementById('bri');
+
+// Store row refs for zoom
+const rightRows = []; // {el, seps[], bgs[], tl, bars:[{el,sf,wf}]}
+
+function makeRightRow(cls, bgColor, bars) {
+  const row = document.createElement('div'); row.className = cls;
+  if (bgColor) row.style.background = bgColor;
+  const seps=[], bgs=[];
+  // week separators (one per week boundary)
+  for (let i=1; i<NW; i++) {
+    const s=document.createElement('div');
+    // thicker line at month boundary
+    const isMoBound = WEEKS[i].mon.getDate() <= 7;
+    s.className = isMoBound ? 'msep msep-mo' : 'msep';
+    row.appendChild(s); seps.push({el:s, i});
+  }
+  // alternating week stripes
+  for (let i=0; i<NW; i+=2) {
+    const b=document.createElement('div'); b.className='mbg'; row.appendChild(b); bgs.push({el:b, i});
+  }
+  const tl=document.createElement('div'); tl.className='tline'; row.appendChild(tl);
+  const barRefs=[];
+  bars.forEach(({tk,color,txtColor})=>{
+    const bar=document.createElement('div');
+    bar.className='tbar'+(color==='#FF0000'?' ev':'');
+    bar.style.cssText=`background:${color};color:${txtColor};border:1px solid rgba(0,0,0,.1);`;
+    bar.dataset.t=tk.t; bar.dataset.s=tk.s; bar.dataset.e=tk.e;
+    bar.dataset.cat=tk.cat||CAT[color]||'';
+    if(tk.resp)    bar.dataset.resp    = tk.resp;
+    if(tk.status)  { bar.dataset.status  = tk.status; applyStatusStyle(bar, tk.status); }
+    if(tk.comment) bar.dataset.comment = tk.comment;
+    // status indicator dot
+    const sdot = document.createElement('span'); sdot.className='sbar-dot';
+    bar.appendChild(sdot);
+    applyStatusDot(sdot, tk.status||'');
+    row.appendChild(bar);
+    barRefs.push({el:bar, sf:tk.sf, wf:tk.wf});
+  });
+  rightRows.push({el:row, seps, bgs, tl, bars:barRefs});
+  return row;
+}
+
+// ── MODE: THEME ───────────────────────────────────────────────────────────────
+let themeNodes = null; // {left:DocumentFragment, right:DocumentFragment}
+let timeNodes  = null;
+
+function buildTheme() {
+  const lf = document.createDocumentFragment();
+  const rf = document.createDocumentFragment();
+  const grouped = {};
+  GO.forEach(c=>grouped[c]=[]);
+  TASKS.forEach(tk=>{ if(grouped[tk.c]) grouped[tk.c].push(tk); });
+
+  GO.forEach(color=>{
+    const tks=grouped[color]; if(!tks.length) return;
+    const txtColor=TXT[color], catName=CAT[color];
+
+    // left header
+    const lh=document.createElement('div'); lh.className='lghdr';
+    lh.style.cssText=`background:${color}33;color:${txtColor};border-left:3px solid ${color};`;
+    lh.innerHTML=`<div class="gstripe" style="background:${color}"></div>${catName}<span class="gcnt">${tks.length}</span><span class="chev">▾</span>`;
+
+    // right header row
+    const rh=makeRightRow('rghdr',`${color}18`,[]);
+
+    const lrows=document.createElement('div'), rrows=document.createElement('div');
+    let col=false;
+    const tog=()=>{
+      col=!col;
+      lrows.classList.toggle('crows',col);
+      rrows.classList.toggle('crows',col);
+      lh.querySelector('.chev').style.transform=col?'rotate(-90deg)':'';
+    };
+    lh.addEventListener('click',tog); rh.addEventListener('click',tog);
+
+    tks.forEach(tk=>{
+      const lr=document.createElement('div'); lr.className='ltrow';
+      lr.title=tk.t; lr.textContent=tk.t; lrows.appendChild(lr);
+      const rr=makeRightRow('rtrow',null,[{tk,color,txtColor}]);
+      rrows.appendChild(rr);
+    });
+    lf.appendChild(lh); lf.appendChild(lrows);
+    rf.appendChild(rh); rf.appendChild(rrows);
+  });
+  return {lf, rf};
+}
+
+// ── MODE: TIMELINE (chronological by start month) ─────────────────────────────
+function buildTimeline() {
+  const lf = document.createDocumentFragment();
+  const rf = document.createDocumentFragment();
+
+  // Sort tasks by start date, then by end date
+  const sorted = [...TASKS].sort((a,b)=> a.s.localeCompare(b.s)||a.e.localeCompare(b.e));
+
+  // Group by start month label (e.g. "Авг 2025")
+  const phases = [];
+  sorted.forEach(tk=>{
+    const d = new Date(tk.s);
+    const key = `${RU_MON[d.getMonth()]} ${d.getFullYear()}`;
+    if (!phases.length || phases[phases.length-1].key!==key)
+      phases.push({key, tks:[]});
+    phases[phases.length-1].tks.push(tk);
+  });
+
+  phases.forEach(phase=>{
+    // Left phase label
+    const ll=document.createElement('div'); ll.className='lghdr';
+    ll.style.cssText='background:#f0f2fa;color:#4a5568;border-left:3px solid #cdd3e3;cursor:default;';
+    ll.innerHTML=`<span style="font-family:\'Unbounded\',sans-serif;font-size:9px;font-weight:700;letter-spacing:.5px;">${phase.key}</span><span class="gcnt" style="opacity:.5">${phase.tks.length}</span>`;
+
+    // Right phase row
+    const rh=makeRightRow('rghdr','#f0f2fa',[]);
+
+    lf.appendChild(ll);
+    rf.appendChild(rh);
+
+    phase.tks.forEach(tk=>{
+      const color=tk.c, txtColor=TXT[color];
+
+      // Left: colored dot + task name
+      const lr=document.createElement('div'); lr.className='ltrow';
+      lr.title=tk.t;
+      lr.innerHTML=`<span style="width:8px;height:8px;border-radius:50%;background:${color};border:1px solid rgba(0,0,0,.15);flex-shrink:0;margin-right:8px;display:inline-block;"></span>${tk.t}`;
+      lf.appendChild(lr);
+
+      // Right: timeline row
+      const rr=makeRightRow('rtrow',null,[{tk,color,txtColor}]);
+      rf.appendChild(rr);
+    });
+  });
+  return {lf, rf};
+}
+
+// ── Apply zoom ────────────────────────────────────────────────────────────────
+let colW = 80;
+const BASE = 80;
+
+function applyZoom(w) {
+  colW = w;
+  const total = w * NW; // total px = week col width × number of weeks
+
+  // ── Header: position month labels and week labels ────────────────────────
+  headInner.style.width = total + 'px';
+  const HH = headInner.offsetHeight || 52;
+  const monthRowH = Math.round(HH * 0.45);
+  const weekRowH  = HH - monthRowH;
+
+  // Month group labels (top half)
+  headInner.querySelectorAll('.mh-month').forEach(el => {
+    const si = +el.dataset.startIdx, cnt = +el.dataset.count;
+    el.style.cssText = `position:absolute;top:0;left:${si*w}px;width:${cnt*w}px;height:${monthRowH}px;` +
+      `display:flex;align-items:center;padding:0 8px;` +
+      `border-left:2px solid var(--border2);border-bottom:1px solid var(--border);` +
+      `box-sizing:border-box;overflow:hidden;gap:5px;`;
+  });
+
+  // Week columns (bottom half)
+  headInner.querySelectorAll('.mh-week').forEach(el => {
+    const i = +el.dataset.idx;
+    const isMo = WEEKS[i].mon.getDate() <= 7;
+    el.style.cssText = `position:absolute;top:${monthRowH}px;left:${i*w}px;width:${w}px;height:${weekRowH}px;` +
+      `display:flex;align-items:center;justify-content:center;` +
+      `border-left:${isMo ? '2px solid var(--border2)' : '1px solid var(--border)'};` +
+      `font-size:${w < 45 ? '7' : '9'}px;font-weight:500;color:var(--muted);` +
+      `box-sizing:border-box;overflow:hidden;`;
+  });
+
+  // Today line in head
+  tlHead.style.left = (TODAY_FRAC * total) + 'px';
+
+  // ── Body ─────────────────────────────────────────────────────────────────
+  bri.style.width = total + 'px';
+  bri.style.minWidth = total + 'px';
+
+  rightRows.forEach(({el, seps, bgs, tl, bars}) => {
+    el.style.width = total + 'px';
+    seps.forEach(({el:s, i}) => { s.style.left = (i * w) + 'px'; });
+    bgs.forEach(({el:b, i}) => { b.style.left = (i * w) + 'px'; b.style.width = w + 'px'; });
+    tl.style.left = (TODAY_FRAC * total) + 'px';
+    bars.forEach(({el:bar, sf, wf}) => {
+      const x = sf * total, bw = Math.max(6, wf * total);
+      bar.style.left = x + 'px'; bar.style.width = bw + 'px';
+      bar.textContent = bw > 40 ? bar.dataset.t : '';
+    });
+  });
+
+  // Slider gradient
+  const pct = ((w - 20) / (120 - 20) * 100).toFixed(1);
+  document.getElementById('zslider').style.setProperty('--pct', pct + '%');
+  document.getElementById('zval').textContent = Math.round(w / BASE * 100) + '%';
+  updateScrollbars();
+}
+
+// ── Switch view ───────────────────────────────────────────────────────────────
+let activeMode = 'theme';
+
+function switchTo(mode) {
+  // clear right rows registry
+  rightRows.length = 0;
+  bleft.innerHTML = ''; bri.innerHTML = '';
+
+  if (mode === 'theme') {
+    if (!themeNodes) themeNodes = buildTheme();
+    bleft.appendChild(themeNodes.lf.cloneNode(true));
+    bri.appendChild(themeNodes.rf.cloneNode(true));
+    themeNodes = null; // force rebuild next time (DOM moved)
+  } else {
+    if (!timeNodes) timeNodes = buildTimeline();
+    bleft.appendChild(timeNodes.lf.cloneNode(true));
+    bri.appendChild(timeNodes.rf.cloneNode(true));
+    timeNodes = null;
+  }
+
+  // Re-register all right rows that were just appended
+  // (makeRightRow pushes to rightRows during build, but cloneNode doesn't — need to re-run build)
+  activeMode = mode;
+  applyZoom(colW);
+}
+
+// ── MODE: FILTER ─────────────────────────────────────────────────────────────
+let activeColors = new Set(GO); // all selected by default
+
+function buildFilter() {
+  const lf = document.createDocumentFragment();
+  const rf = document.createDocumentFragment();
+
+  // Only include colors that are active
+  const filtered = TASKS.filter(tk => activeColors.has(tk.c));
+  if (!filtered.length) return {lf, rf};
+
+  // Group by theme (only active ones), keep GO order
+  const grouped = {};
+  GO.forEach(c => grouped[c] = []);
+  filtered.forEach(tk => { if(grouped[tk.c]) grouped[tk.c].push(tk); });
+
+  GO.forEach(color => {
+    const tks = grouped[color];
+    if (!tks.length || !activeColors.has(color)) return;
+    const txtColor = TXT[color], catName = CAT[color];
+
+    const lh = document.createElement('div'); lh.className = 'lghdr';
+    lh.style.cssText = `background:${color}33;color:${txtColor};border-left:3px solid ${color};`;
+    lh.innerHTML = `<div class="gstripe" style="background:${color}"></div>${catName}<span class="gcnt">${tks.length}</span><span class="chev">▾</span>`;
+
+    const rh = makeRightRow('rghdr', `${color}18`, []);
+    const lrows = document.createElement('div'), rrows = document.createElement('div');
+    let col = false;
+    const tog = () => {
+      col = !col;
+      lrows.classList.toggle('crows', col);
+      rrows.classList.toggle('crows', col);
+      lh.querySelector('.chev').style.transform = col ? 'rotate(-90deg)' : '';
+    };
+    lh.addEventListener('click', tog); rh.addEventListener('click', tog);
+
+    tks.forEach(tk => {
+      const lr = document.createElement('div'); lr.className = 'ltrow';
+      lr.title = tk.t; lr.textContent = tk.t; lrows.appendChild(lr);
+      const rr = makeRightRow('rtrow', null, [{tk, color, txtColor}]);
+      rrows.appendChild(rr);
+    });
+    lf.appendChild(lh); lf.appendChild(lrows);
+    rf.appendChild(rh); rf.appendChild(rrows);
+  });
+  return {lf, rf};
+}
+
+function updateFilterChips() {
+  const total = TASKS.filter(tk => activeColors.has(tk.c)).length;
+  document.getElementById('fcount').textContent = `${total} из ${TASKS.length} задач`;
+  document.querySelectorAll('.fchip').forEach(chip => {
+    chip.classList.toggle('off', !activeColors.has(chip.dataset.color));
+  });
+}
+
+// ── XLSX PARSER ──────────────────────────────────────────────────────────────
+// Convert Excel color (ARGB hex like "FF5B6EBD") → CSS hex "#5b6ebd"
+function xlsxColorToHex(argb) {
+  if (!argb) return null;
+  const hex = argb.replace(/^FF/i, '').toUpperCase();
+  return hex.length === 6 ? '#' + hex : null;
+}
+
+// Determine readable text color for a given bg hex
+function autoTextColor(hex) {
+  if (!hex) return '#1a1d2e';
+  const r = parseInt(hex.slice(1,3),16),
+        g = parseInt(hex.slice(3,5),16),
+        b = parseInt(hex.slice(5,7),16);
+  const lum = (0.299*r + 0.587*g + 0.114*b) / 255;
+  return lum > 0.55 ? '#1a1d2e' : '#ffffff';
+}
+
+// Parse date — handles Excel serial numbers, JS Date objects, and string formats
+function parseDate(val) {
+  if (!val) return null;
+  // Excel serial number
+  if (typeof val === 'number') {
+    const d = new Date(Math.round((val - 25569) * 86400 * 1000));
+    return d.toISOString().slice(0,10);
+  }
+  if (val instanceof Date) return val.toISOString().slice(0,10);
+  if (typeof val === 'string') {
+    // DD.MM.YYYY
+    const dm = val.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+    if (dm) return `${dm[3]}-${dm[2].padStart(2,'0')}-${dm[1].padStart(2,'0')}`;
+    // YYYY-MM-DD already
+    if (/^\d{4}-\d{2}-\d{2}$/.test(val)) return val;
+    const d = new Date(val);
+    if (!isNaN(d)) return d.toISOString().slice(0,10);
+  }
+  return null;
+}
+
+// Assign default palette colors round-robin if no cell fill
+const DEFAULT_PALETTE = [
+  '#B6D7A8','#F9CB9C','#9FC5E8','#D9D2E9',
+  '#FCE5CD','#D9EAD3','#A4C2F4','#CFE2F3','#FFB3B3',
+  '#B3D9FF','#FFD9B3','#D9FFB3',
+];
+
+function loadFromXlsx(arrayBuffer) {
+  const wb = XLSX.read(arrayBuffer, {type:'array', cellStyles:true, cellDates:true});
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  const range = XLSX.utils.decode_range(ws['!ref'] || 'A1');
+
+  // Detect header row: find first row that has "задача" or "подзадача" in any cell
+  let headerRow = 0;
+  outer: for (let r = range.s.r; r <= Math.min(range.s.r+5, range.e.r); r++) {
+    for (let c = range.s.c; c <= range.e.c; c++) {
+      const cell = ws[XLSX.utils.encode_cell({r,c})];
+      if (cell && typeof cell.v === 'string' &&
+          /задач|подзадач|тематик|начал|конец|дата/i.test(cell.v)) {
+        headerRow = r; break outer;
+      }
+    }
+  }
+
+  // Map column indices: find which column is which
+  const COL = {tema:-1, task:-1, start:-1, end:-1, resp:-1, status:-1, comment:-1};
+  for (let c = range.s.c; c <= range.e.c; c++) {
+    const cell = ws[XLSX.utils.encode_cell({r:headerRow,c})];
+    if (!cell || !cell.v) continue;
+    const v = String(cell.v).toLowerCase();
+    if (/тематик/i.test(v))         COL.tema    = c;
+    else if (/задач|подзадач/i.test(v))  COL.task = c;
+    else if (/начал/i.test(v))       COL.start   = c;
+    else if (/конец|окончан/i.test(v)) COL.end   = c;
+    else if (/ответств/i.test(v))    COL.resp    = c;
+    else if (/статус/i.test(v))      COL.status  = c;
+    else if (/коммент/i.test(v))     COL.comment = c;
+  }
+
+  // Fallback to positional columns (A=tema, B=task, C=start, D=end, E=resp, F=status, G=comment)
+  const fallback = [COL.tema,COL.task,COL.start,COL.end,COL.resp,COL.status,COL.comment];
+  const keys = ['tema','task','start','end','resp','status','comment'];
+  fallback.forEach((v,i) => {
+    if (v === -1) { COL[keys[i]] = range.s.c + i; }
+  });
+
+  // Parse rows
+  const newTasks = [];
+  const catColorMap = {}; // catName → hex color
+  let paletteIdx = 0;
+  let currentCat = '';
+
+  for (let r = headerRow+1; r <= range.e.r; r++) {
+    const getVal = (col) => {
+      if (col < 0) return '';
+      const cell = ws[XLSX.utils.encode_cell({r, c:col})];
+      return cell ? cell.v : '';
+    };
+    const getColor = (col) => {
+      if (col < 0) return null;
+      const cell = ws[XLSX.utils.encode_cell({r, c:col})];
+      if (!cell || !cell.s) return null;
+      const fill = cell.s.fgColor || cell.s.bgColor || (cell.s.fill && cell.s.fill.fgColor);
+      if (!fill) return null;
+      const argb = fill.argb || fill.rgb;
+      return argb ? xlsxColorToHex(argb) : null;
+    };
+
+    const temaVal  = getVal(COL.tema);
+    const taskVal  = getVal(COL.task);
+    const startVal = getVal(COL.start);
+    const endVal   = getVal(COL.end);
+    const respVal  = getVal(COL.resp);
+    const statusVal= getVal(COL.status);
+    const commentVal=getVal(COL.comment);
+
+    if (!temaVal && !taskVal) continue; // blank row
+
+    const startStr = parseDate(startVal);
+    const endStr   = parseDate(endVal);
+
+    // Detect category row: tema is set but no dates
+    const isCat = temaVal && !startStr && !endStr;
+    if (isCat) {
+      currentCat = String(temaVal).trim();
+      // Read color from tema cell fill
+      const cellColor = getColor(COL.tema);
+      if (cellColor && cellColor !== '#FFFFFF' && cellColor !== '#000000') {
+        catColorMap[currentCat] = cellColor;
+      }
+      if (!catColorMap[currentCat]) {
+        catColorMap[currentCat] = DEFAULT_PALETTE[paletteIdx++ % DEFAULT_PALETTE.length];
+      }
+      continue;
+    }
+
+    // Task row
+    if (!startStr || !endStr) continue; // no dates → skip
+    const cat = currentCat || String(temaVal || '').trim() || 'Без тематики';
+    if (!catColorMap[cat]) {
+      const cellColor = getColor(COL.tema);
+      catColorMap[cat] = (cellColor && cellColor !== '#FFFFFF') ? cellColor
+                         : DEFAULT_PALETTE[paletteIdx++ % DEFAULT_PALETTE.length];
+    }
+
+    newTasks.push({
+      t: String(taskVal || temaVal || '').trim(),
+      s: startStr, e: endStr,
+      c: catColorMap[cat],
+      cat: cat,
+      resp: String(respVal || '').trim(),
+      status: String(statusVal || '').trim(),
+      comment: String(commentVal || '').trim(),
+    });
+  }
+
+  return { tasks: newTasks, catColorMap };
+}
+
+function applyNewData(newTasks, catColorMap) {
+  if (!newTasks.length) throw new Error('Задачи не найдены. Проверь формат файла.');
+
+  // Load tasks first (without fracs — rebuildGrid will compute them)
+  TASKS.length = 0;
+  newTasks.forEach(tk => TASKS.push(tk));
+
+  // Rebuild grid range from actual task dates, recompute fracs
+  rebuildGrid(TASKS);
+
+  // Rebuild CAT, TXT, GO from loaded data
+  Object.keys(CAT).forEach(k => delete CAT[k]);
+  Object.keys(TXT).forEach(k => delete TXT[k]);
+  GO.length = 0;
+
+  const seenColors = new Set();
+  Object.entries(catColorMap).forEach(([catName, hex]) => {
+    if (!hex || seenColors.has(hex)) return; // skip duplicate colors
+    seenColors.add(hex);
+    CAT[hex] = catName;
+    TXT[hex] = autoTextColor(hex);
+    GO.push(hex);
+  });
+
+  // Also ensure all task colors are in GO
+  TASKS.forEach(tk => {
+    if (!GO.includes(tk.c)) {
+      GO.push(tk.c);
+      CAT[tk.c] = tk.cat || 'Тематика';
+      TXT[tk.c] = autoTextColor(tk.c);
+    }
+    // Fix cat name reference
+    if (!tk.cat) tk.cat = CAT[tk.c] || 'Тематика';
+  });
+
+  // Rebuild legend
+  const legendEl = document.getElementById('legend');
+  legendEl.innerHTML = '';
+  GO.forEach(color => {
+    const el = document.createElement('div'); el.className = 'legend-item';
+    el.innerHTML = `<div class="ldot" style="background:${color};border:1px solid rgba(0,0,0,.1)"></div>${CAT[color] || ''}`;
+    legendEl.appendChild(el);
+  });
+
+  // Rebuild filter chips
+  rebuildFilterChips();
+
+  // Reset active colors
+  activeColors = new Set(GO);
+
+  // Redraw
+  switchToFresh(activeMode === 'filter' ? 'theme' : activeMode);
+}
+
+function rebuildFilterChips() {
+  const fchipsEl = document.getElementById('fchips');
+  fchipsEl.innerHTML = '';
+  GO.forEach(color => {
+    const chip = document.createElement('div');
+    chip.className = 'fchip';
+    chip.dataset.color = color;
+    chip.style.cssText = `background:${color}22;border-color:${color};color:${TXT[color]};`;
+    chip.innerHTML = `<div class="fchip-dot" style="background:${color}"></div>${CAT[color] || ''}`;
+    chip.addEventListener('click', () => {
+      if (activeColors.has(color)) {
+        if (activeColors.size > 1) activeColors.delete(color);
+      } else { activeColors.add(color); }
+      updateFilterChips();
+      if (activeMode === 'filter') switchToFresh('filter');
+    });
+    fchipsEl.appendChild(chip);
+  });
+}
+
+// ── STATUS SYSTEM ────────────────────────────────────────────────────────────
+const STATUSES = [
+  { key:'Не начата',  color:'#b0bbd4', label:'Не начата'  },
+  { key:'В работе',   color:'#5b6ebd', label:'В работе'   },
+  { key:'Выполнена',  color:'#3aaa5c', label:'Выполнена'  },
+  { key:'Заморожена', color:'#f0a940', label:'Заморожена' },
+  { key:'Отменена',   color:'#e05252', label:'Отменена'   },
+];
+
+function applyStatusStyle(bar, status) {
+  // Remove previous status data-attr driven opacity by forcing inline
+  // (CSS attribute selectors handle opacity/filter — just keep dataset in sync)
+  bar.dataset.status = status || '';
+  // Update dot
+  const dot = bar.querySelector('.sbar-dot');
+  if (dot) applyStatusDot(dot, status);
+}
+
+function applyStatusDot(dot, status) {
+  const s = STATUSES.find(x => x.key === status);
+  dot.style.background = s ? s.color : 'transparent';
+  dot.style.boxShadow  = s ? `0 0 0 1px rgba(0,0,0,.15)` : 'none';
+}
+
+// Build status menu items once
+const smenu = document.getElementById('smenu');
+STATUSES.forEach(s => {
+  const item = document.createElement('div');
+  item.className = 'smenu-item';
+  item.dataset.key = s.key;
+  item.innerHTML = `<span class="smenu-dot" style="background:${s.color}"></span>${s.label}`;
+  smenu.appendChild(item);
+});
+
+let smenuTarget = null; // currently targeted bar element
+
+function openStatusMenu(bar, x, y) {
+  smenuTarget = bar;
+  // Mark active
+  smenu.querySelectorAll('.smenu-item').forEach(item => {
+    item.classList.toggle('active', item.dataset.key === bar.dataset.status);
+  });
+  smenu.classList.add('open');
+  // Position: below click point, keep on screen
+  const mw = 180, mh = 200;
+  const vw = window.innerWidth, vh = window.innerHeight;
+  smenu.style.left = Math.min(x, vw - mw - 8) + 'px';
+  smenu.style.top  = Math.min(y + 8, vh - mh - 8) + 'px';
+}
+
+function closeStatusMenu() {
+  smenu.classList.remove('open');
+  smenuTarget = null;
+}
+
+// Menu item click — update status
+smenu.addEventListener('click', e => {
+  const item = e.target.closest('.smenu-item');
+  if (!item || !smenuTarget) return;
+  const newStatus = item.dataset.key;
+  applyStatusStyle(smenuTarget, newStatus);
+  // Also update tooltip data
+  smenuTarget.dataset.status = newStatus;
+  // Update TASKS array so filter/rebuild keeps the status
+  const taskName = smenuTarget.dataset.t;
+  const tk = TASKS.find(t => t.t === taskName);
+  if (tk) tk.status = newStatus;
+  closeStatusMenu();
+});
+
+// Close on outside click
+document.addEventListener('click', e => {
+  if (!smenu.contains(e.target) && !e.target.closest('.tbar')) closeStatusMenu();
+});
+document.addEventListener('keydown', e => { if(e.key==='Escape') closeStatusMenu(); });
+
+// ── Upload UI wiring ──────────────────────────────────────────────────────────
+function setupUpload() {
+  const drop  = document.getElementById('upload-drop');
+  const input = document.getElementById('xlsx-input');
+  const label = document.getElementById('upload-label');
+  const info  = document.getElementById('upload-info');
+
+  function processFile(file) {
+    if (!file || !/\.xlsx?$/i.test(file.name)) {
+      info.innerHTML = '<span class="upload-badge err">⚠ Нужен .xlsx файл</span>';
+      return;
+    }
+    label.textContent = file.name;
+    info.innerHTML = '<span style="color:var(--muted)">Читаю файл…</span>';
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const { tasks, catColorMap } = loadFromXlsx(e.target.result);
+        applyNewData(tasks, catColorMap);
+        info.innerHTML = `<span class="upload-badge">✓ Загружено: ${tasks.length} задач, ${Object.keys(catColorMap).length} тематик</span>`;
+      } catch(err) {
+        info.innerHTML = `<span class="upload-badge err">✗ ${err.message}</span>`;
+        console.error(err);
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  drop.addEventListener('click', () => input.click());
+  input.addEventListener('change', e => processFile(e.target.files[0]));
+
+  drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('dragover'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('dragover'));
+  drop.addEventListener('drop', e => {
+    e.preventDefault(); drop.classList.remove('dragover');
+    processFile(e.dataTransfer.files[0]);
+  });
+}
+
+// Actually cloneNode loses the rightRows refs — simpler: just rebuild fresh each switch
+function switchToFresh(mode) {
+  rightRows.length = 0;
+  bleft.innerHTML = ''; bri.innerHTML = '';
+  let lf, rf;
+  if (mode === 'theme') { ({lf,rf} = buildTheme()); }
+  else if (mode === 'timeline') { ({lf,rf} = buildTimeline()); }
+  else { ({lf,rf} = buildFilter()); }
+  bleft.appendChild(lf); bri.appendChild(rf);
+  activeMode = mode;
+  // show/hide filter panel
+  document.getElementById('filter-panel').classList.toggle('open', mode === 'filter');
+  applyZoom(colW);
+}
+
+function setTab(mode) {
+  ['tab-theme','tab-time','tab-filter'].forEach(id => {
+    document.getElementById(id).classList.remove('active');
+  });
+  const map = {theme:'tab-theme', timeline:'tab-time', filter:'tab-filter'};
+  document.getElementById(map[mode]).classList.add('active');
+  switchToFresh(mode);
+}
+document.getElementById('tab-theme').addEventListener('click', () => setTab('theme'));
+document.getElementById('tab-time').addEventListener('click',  () => setTab('timeline'));
+document.getElementById('tab-filter').addEventListener('click', () => setTab('filter'));
+
+// ── Zoom controls ─────────────────────────────────────────────────────────────
+const zslider=document.getElementById('zslider');
+zslider.addEventListener('input',()=>applyZoom(+zslider.value));
+document.getElementById('zout').addEventListener('click',()=>{ zslider.value=Math.max(20,+zslider.value-10); applyZoom(+zslider.value); });
+document.getElementById('zin').addEventListener('click',()=>{ zslider.value=Math.min(120,+zslider.value+10); applyZoom(+zslider.value); });
+
+// ── Custom scrollbars ────────────────────────────────────────────────────────
+const csh   = document.getElementById('cscroll-h');
+const csht  = document.getElementById('cscroll-h-thumb');
+const csv   = document.getElementById('cscroll-v');
+const csvt  = document.getElementById('cscroll-v-thumb');
+
+function updateScrollbars() {
+  // Horizontal
+  const visW  = bright.clientWidth;
+  const totW  = bright.scrollWidth;
+  const scrollL = bright.scrollLeft;
+  const trackW = csh.clientWidth;
+  const thumbW = Math.max(30, (visW / totW) * trackW);
+  const thumbL = (scrollL / (totW - visW)) * (trackW - thumbW);
+  csht.style.width = thumbW + 'px';
+  csht.style.left  = thumbL + 'px';
+
+  // Vertical
+  const visH  = bright.clientHeight;
+  const totH  = bright.scrollHeight;
+  const scrollT = bright.scrollTop;
+  const trackH = csv.clientHeight;
+  const thumbH = Math.max(30, (visH / totH) * trackH);
+  const thumbT = (scrollT / (totH - visH)) * (trackH - thumbH);
+  csvt.style.height = thumbH + 'px';
+  csvt.style.top    = thumbT + 'px';
+}
+
+// Position vertical scrollbar alongside gantt-wrap
+function positionVScrollbar() {
+  const wrap = document.querySelector('.gantt-wrap');
+  const rect = wrap.getBoundingClientRect();
+  const bodyRect = document.body.getBoundingClientRect();
+  csv.style.top    = (rect.top - bodyRect.top) + 'px';
+  csv.style.height = rect.height + 'px';
+}
+
+// ── Sync scroll ───────────────────────────────────────────────────────────────
+bright.addEventListener('scroll',()=>{
+  bleft.scrollTop = bright.scrollTop;
+  headInner.style.transform=`translateX(${-bright.scrollLeft}px)`;
+  updateScrollbars();
+});
+
+// Drag H thumb
+let dragHStart = null;
+csht.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  csht.classList.add('drag');
+  dragHStart = { x: e.clientX, scrollL: bright.scrollLeft };
+  csht.setPointerCapture(e.pointerId);
+});
+csht.addEventListener('pointermove', e => {
+  if (!dragHStart) return;
+  const trackW = csh.clientWidth;
+  const thumbW = csht.offsetWidth;
+  const totW   = bright.scrollWidth;
+  const visW   = bright.clientWidth;
+  const dx = e.clientX - dragHStart.x;
+  const scrollRatio = dx / (trackW - thumbW);
+  bright.scrollLeft = dragHStart.scrollL + scrollRatio * (totW - visW);
+});
+csht.addEventListener('pointerup', () => { dragHStart = null; csht.classList.remove('drag'); });
+
+// Click on H track
+csh.addEventListener('pointerdown', e => {
+  if (e.target === csht) return;
+  const rect = csh.getBoundingClientRect();
+  const pct  = (e.clientX - rect.left) / rect.width;
+  bright.scrollLeft = pct * (bright.scrollWidth - bright.clientWidth);
+});
+
+// Drag V thumb
+let dragVStart = null;
+csvt.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  csvt.classList.add('drag');
+  dragVStart = { y: e.clientY, scrollT: bright.scrollTop };
+  csvt.setPointerCapture(e.pointerId);
+});
+csvt.addEventListener('pointermove', e => {
+  if (!dragVStart) return;
+  const trackH = csv.clientHeight;
+  const thumbH = csvt.offsetHeight;
+  const totH   = bright.scrollHeight;
+  const visH   = bright.clientHeight;
+  const dy = e.clientY - dragVStart.y;
+  const scrollRatio = dy / (trackH - thumbH);
+  bright.scrollTop = dragVStart.scrollT + scrollRatio * (totH - visH);
+});
+csvt.addEventListener('pointerup', () => { dragVStart = null; csvt.classList.remove('drag'); });
+
+// Click on V track
+csv.addEventListener('pointerdown', e => {
+  if (e.target === csvt) return;
+  const rect = csv.getBoundingClientRect();
+  const pct  = (e.clientY - rect.top) / rect.height;
+  bright.scrollTop = pct * (bright.scrollHeight - bright.clientHeight);
+});
+
+// ── Tooltip ───────────────────────────────────────────────────────────────────
+const tt=document.getElementById('tt');
+// Click on bar → open status menu (suppress tooltip while menu is open)
+document.addEventListener('click', e => {
+  const b = e.target.closest('.tbar');
+  if (!b) return;
+  e.stopPropagation();
+  if (smenu.classList.contains('open') && smenuTarget === b) {
+    closeStatusMenu(); return;
+  }
+  closeStatusMenu();
+  openStatusMenu(b, e.clientX, e.clientY);
+});
+
+// Hover tooltip — only when menu is closed
+document.addEventListener('mouseover', e => {
+  if (smenu.classList.contains('open')) return;
+  const b = e.target.closest('.tbar');
+  if (b) {
+    const resp    = b.dataset.resp    ? `<br>👤 ${b.dataset.resp}` : '';
+    const status  = b.dataset.status  ? `<br>◎ ${b.dataset.status}` : '';
+    const comment = b.dataset.comment ? `<br>💬 ${b.dataset.comment}` : '';
+    tt.innerHTML = `<strong>${b.dataset.t}</strong><div class="tm">📅 ${fmt(b.dataset.s)} — ${fmt(b.dataset.e)}<br>📂 ${b.dataset.cat}${status}${resp}${comment}</div>`;
+    tt.style.display = 'block';
+  }
+});
+document.addEventListener('mousemove', e => { tt.style.left=(e.clientX+15)+'px'; tt.style.top=(e.clientY-8)+'px'; });
+document.addEventListener('mouseout',  e => { if (e.target.closest('.tbar')) tt.style.display='none'; });
+
+// ── Filter chips init ────────────────────────────────────────────────────────
+const fchipsEl = document.getElementById('fchips');
+GO.forEach(color => {
+  const chip = document.createElement('div');
+  chip.className = 'fchip';
+  chip.dataset.color = color;
+  // Background: tinted version of color, border = color
+  chip.style.cssText = `background:${color}22;border-color:${color};color:${TXT[color]};`;
+  chip.innerHTML = `<div class="fchip-dot" style="background:${color}"></div>${CAT[color]}`;
+  chip.addEventListener('click', () => {
+    if (activeColors.has(color)) {
+      if (activeColors.size > 1) activeColors.delete(color); // keep at least 1
+    } else {
+      activeColors.add(color);
+    }
+    updateFilterChips();
+    if (activeMode === 'filter') switchToFresh('filter');
+  });
+  fchipsEl.appendChild(chip);
+});
+
+document.getElementById('fall').addEventListener('click', () => {
+  GO.forEach(c => activeColors.add(c));
+  updateFilterChips();
+  if (activeMode === 'filter') switchToFresh('filter');
+});
+document.getElementById('fnone').addEventListener('click', () => {
+  activeColors.clear();
+  activeColors.add(GO[0]); // keep at least one
+  updateFilterChips();
+  if (activeMode === 'filter') switchToFresh('filter');
+});
+updateFilterChips();
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+// ── Responsive initial zoom ───────────────────────────────────────────────────
+function getResponsiveZoom() {
+  const w = window.innerWidth;
+  // weekly grid: each col = 1 week. Show as many weeks as fit comfortably.
+  if (w <= 600)  return 28;   // mobile: narrow week cols, see ~8 weeks
+  if (w <= 1023) return 42;   // tablet
+  if (w >= 1440) return 72;   // large screen
+  return 56;                  // desktop
+}
+
+function syncCSSVars() {
+  const lw = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--lw')) || 320;
+  document.getElementById('cscroll-h').style.marginLeft = lw + 'px';
+}
+
+// Track last width to avoid redundant zoom recalc on keyboard/scroll resize events
+let _lastAdaptW = 0;
+
+function onResize() {
+  const w = window.innerWidth;
+  syncCSSVars();
+  positionVScrollbar();
+  updateScrollbars();
+
+  // Recalculate zoom only when viewport WIDTH changes (orientation change / window resize)
+  // Skip tiny height-only changes (mobile address bar show/hide)
+  if (Math.abs(w - _lastAdaptW) > 30) {
+    _lastAdaptW = w;
+    const newZoom = getResponsiveZoom();
+    const zs = document.getElementById('zslider');
+    zs.value = newZoom;
+    applyZoom(newZoom);
+  }
+}
+
+setupUpload();
+rebuildGrid(TASKS);
+switchToFresh('theme');
+
+// Initial zoom
+const initZoom = getResponsiveZoom();
+_lastAdaptW = window.innerWidth;
+document.getElementById('zslider').value = initZoom;
+applyZoom(initZoom);
+
+positionVScrollbar();
+updateScrollbars();
+syncCSSVars();
+
+// Listen to both resize and orientationchange for maximum compatibility
+window.addEventListener('resize', onResize);
+// orientationchange fires before resize on some mobile browsers — small delay lets CSS settle
+window.addEventListener('orientationchange', () => setTimeout(onResize, 120));
+
+// Also handle iOS Safari visual viewport changes (address bar hide/show)
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', () => {
+    positionVScrollbar();
+    updateScrollbars();
+  });
+}
+</script>
+</body>
+</html>
